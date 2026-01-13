@@ -1,0 +1,540 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>FOOD4U Stuttgart – MVP v4</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{--bg:#FFF7C8;--txt:#7A55C7;--card:#fff;--shadow:0 10px 30px rgba(0,0,0,.08);--pill:#F1EBFF;--border:#e8e8e8}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg);color:var(--txt)}
+header{position:sticky;top:0;background:rgba(255,247,200,.95);padding:14px 18px;display:flex;justify-content:space-between;align-items:center;font-weight:900;z-index:50;border-bottom:1px solid rgba(122,85,199,.12)}
+nav a{margin-left:14px;text-decoration:none;color:var(--txt);font-weight:700}
+section{max-width:1250px;margin:auto;padding:28px 18px}
+h1{font-size:40px;line-height:1.05;margin:6px 0 10px} h2{font-size:26px;margin:0 0 10px} h3{font-size:16px;margin:14px 0 8px}
+.small{font-size:12px;opacity:.9}
+.card{background:var(--card);border-radius:22px;padding:18px;margin-bottom:16px;box-shadow:var(--shadow)}
+.btn{padding:10px 14px;border-radius:14px;border:none;font-weight:800;cursor:pointer}
+.primary{background:#B9A3E6;color:#fff}
+.secondary{background:#fff;color:var(--txt);border:1px solid rgba(122,85,199,.25)}
+.ghost{background:transparent;color:var(--txt);border:1px dashed rgba(122,85,199,.35)}
+input,select,textarea{width:100%;padding:10px;border-radius:12px;border:1px solid var(--border);margin-bottom:10px;font:inherit;color:inherit;background:#fff}
+textarea{min-height:92px;resize:vertical}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.pill{background:var(--pill);color:var(--txt);padding:6px 10px;border-radius:999px;font-size:12px;font-weight:800;border:1px solid rgba(122,85,199,.14);cursor:pointer;user-select:none}
+.pill.active{background:#B9A3E6;color:#fff;border-color:transparent}
+.badge{display:inline-block;background:var(--pill);border-radius:999px;padding:4px 8px;font-size:12px;font-weight:900;margin-right:6px}
+.badge.event{background:#E7FFEE}
+.badge.busy{background:#FFE8F1}
+.badge.ok{background:#EAF2FF}
+.hr{height:1px;background:rgba(122,85,199,.12);margin:12px 0}
+#exploreLayout{display:grid;grid-template-columns:430px 1fr;gap:16px;align-items:start}
+#map{height:560px;border-radius:22px;overflow:hidden}
+.restaurant{border-top:1px solid #f1f1f1;padding:10px 0}
+.restaurant:first-child{border-top:none}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.rightTools{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:980px){#exploreLayout{grid-template-columns:1fr} #map{height:420px}}
+</style>
+</head>
+<body>
+<header>
+  <div>FOOD4U</div>
+  <nav>
+    <a href="#home">Home</a>
+    <a href="#profile">Create Profile</a>
+    <a href="#explore">Explore Map</a>
+    <a href="#saved">Saved</a>
+    <a href="#group">Group Mode</a>
+    <a href="#about">About</a>
+  </nav>
+</header>
+
+<section id="home">
+  <div class="card">
+    <h1>Find food that fits you.</h1>
+    <div style="font-weight:900;margin-bottom:6px;">Your taste, your rules.</div>
+    <p style="margin-top:6px;max-width:70ch;">Stuttgart edition: expanded dataset + sorting + search.</p>
+    <div class="row">
+      <button class="btn primary" onclick="location.href='#profile'">Start your taste profile</button>
+      <button class="btn secondary" onclick="location.href='#explore'">Explore restaurants</button>
+    </div>
+    <div class="small" style="margin-top:10px;">Database size: <b id="dbSize"></b> places.</div>
+  </div>
+</section>
+
+<section id="profile">
+  <div class="card">
+    <h2>Create your taste profile</h2>
+    <div class="small">Basic info only (time & date are on the map page).</div>
+    <div class="grid2">
+      <div>
+        <label><b>Name</b></label>
+        <input id="pName" placeholder="e.g., Aida" />
+      </div>
+      <div>
+        <label><b>Budget</b></label>
+        <select id="pBudget">
+          <option value="">Any</option>
+          <option value="€">€ Budget (to 15)</option>
+          <option value="€€">€€ Medium (15–30)</option>
+          <option value="€€€">€€€ Flexible (30+)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="hr"></div>
+
+    <label><b>Dietary options</b></label>
+    <div class="pills" id="dietPills"></div>
+
+    <label><b>Allergies</b></label>
+    <div class="pills" id="allergyPills"></div>
+
+    <div class="grid2">
+      <div>
+        <label><b>Foods you like</b></label>
+        <input id="pLikes" placeholder="e.g., sushi, pasta, brunch" />
+      </div>
+      <div>
+        <label><b>Foods you dislike</b></label>
+        <input id="pDislikes" placeholder="e.g., olives, raw onion" />
+      </div>
+    </div>
+
+    <div class="row">
+      <button class="btn primary" onclick="saveProfile()">Save profile</button>
+      <button class="btn secondary" onclick="loadProfileToUI()">Load my saved profile</button>
+      <button class="btn ghost" onclick="clearProfile()">Reset</button>
+    </div>
+  </div>
+</section>
+
+<section id="explore">
+  <h2>Explore Map</h2>
+  <div id="exploreLayout">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <b>Filters</b>
+          <div class="small">Profile + your selected time/date.</div>
+        </div>
+        <div class="rightTools">
+          <button class="btn secondary" onclick="applyProfileToExplore()">Use profile</button>
+          <button class="btn secondary" onclick="location.href='#saved'">View saved</button>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div>
+          <label><b>Date</b></label>
+          <input id="xDate" type="date" />
+        </div>
+        <div>
+          <label><b>Time</b></label>
+          <input id="xTime" type="time" value="19:00" />
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div>
+          <label><b>Search</b></label>
+          <input id="xSearch" placeholder="Search name or tags (e.g., sushi, rooftop)" />
+        </div>
+        <div>
+          <label><b>Sort by</b></label>
+          <select id="xSort">
+            <option value="match">Best match</option>
+            <option value="busy">Least busy</option>
+            <option value="cheap">Cheapest</option>
+            <option value="events">Events first</option>
+            <option value="close">Closest to center</option>
+          </select>
+        </div>
+      </div>
+
+      <label><b>Type</b></label>
+      <select id="xType">
+        <option value="">Any</option>
+        <option value="restaurant">Restaurant</option>
+        <option value="cafe">Café</option>
+        <option value="bar">Bar</option>
+      </select>
+
+      <label><b>Budget</b></label>
+      <select id="xBudget">
+        <option value="">Any</option>
+        <option value="€">€</option>
+        <option value="€€">€€</option>
+        <option value="€€€">€€€</option>
+      </select>
+
+      <label><b>Dietary options</b></label>
+      <div class="pills" id="xDietPills"></div>
+
+      <label><b>Allergies</b></label>
+      <div class="pills" id="xAllergyPills"></div>
+
+      <div class="row">
+        <label class="small" style="display:flex;gap:10px;align-items:center;margin:0;">
+          <input type="checkbox" id="xEvents" style="width:auto;margin:0;" />
+          Show places with events on selected date
+        </label>
+      </div>
+
+      <div class="row" style="margin-top:10px;">
+        <button class="btn primary" onclick="runExplore()">Find my places</button>
+        <button class="btn secondary" onclick="resetExplore()">Reset</button>
+      </div>
+
+      <div class="hr"></div>
+
+      <div class="row" style="justify-content:space-between;">
+        <b>Results</b>
+        <span class="small" id="resultsCount"></span>
+      </div>
+      <div id="resultsList" class="small">Click “Find my places”.</div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <b>Map</b>
+          <button class="btn secondary" onclick="fitToMarkers()">Fit view</button>
+        </div>
+        <div class="small">Pins update when you apply filters.</div>
+      </div>
+      <div id="map"></div>
+    </div>
+  </div>
+</section>
+
+<section id="saved">
+  <div class="card">
+    <div class="row" style="justify-content:space-between;">
+      <h2 style="margin:0;">Saved places</h2>
+      <button class="btn ghost" onclick="clearSaved()">Clear all</button>
+    </div>
+    <div class="small">Saved places are stored on your device (demo).</div>
+    <div class="hr"></div>
+    <div id="savedList" class="small"></div>
+  </div>
+</section>
+
+<section id="group">
+  <div class="card">
+    <h2>Group mode</h2>
+    <div class="small">Prototype: apply group needs to Explore.</div>
+    <div class="grid2">
+      <div>
+        <label><b>Group name</b></label>
+        <input id="gName" placeholder="e.g., Friday Dinner Crew" />
+      </div>
+      <div>
+        <label><b>Group budget</b></label>
+        <select id="gBudget">
+          <option value="">Any</option>
+          <option value="€">€</option>
+          <option value="€€">€€</option>
+          <option value="€€€">€€€</option>
+        </select>
+      </div>
+    </div>
+    <label><b>Friends</b></label>
+    <div class="grid2">
+      <input id="friendName" placeholder="Add friend name (e.g., Nina)" />
+      <button class="btn secondary" onclick="addFriend()">Add friend</button>
+    </div>
+    <div id="friendsArea" class="pills"></div>
+
+    <div class="hr"></div>
+    <label><b>Group dietary needs</b></label>
+    <div class="pills" id="gDietPills"></div>
+    <label><b>Group allergies</b></label>
+    <div class="pills" id="gAllergyPills"></div>
+
+    <div class="row" style="margin-top:10px;">
+      <button class="btn primary" onclick="applyGroupToExplore()">Find matches for this group</button>
+      <button class="btn ghost" onclick="resetGroup()">Reset</button>
+    </div>
+  </div>
+</section>
+
+<section id="about">
+  <div class="card">
+    <h2>About / Concept</h2>
+    <p>FOOD4U helps people find safe and affordable places to eat without stress.</p>
+    <div class="hr"></div>
+    <h3>Reviews & feedback</h3>
+    <div class="grid2">
+      <input id="revName" placeholder="Name (optional)" />
+      <input id="revEmail" placeholder="Email (optional)" />
+    </div>
+    <select id="revType">
+      <option value="review">Review / Tip</option>
+      <option value="problem">Report a problem</option>
+    </select>
+    <textarea id="revText" placeholder="Your feedback…"></textarea>
+    <button class="btn primary" onclick="submitReview()">Submit</button>
+    <div class="hr"></div>
+    <b>Latest submissions</b>
+    <div id="reviewsList" class="small" style="margin-top:8px;"></div>
+  </div>
+</section>
+
+<footer class="small" style="text-align:center;padding:24px;">FOOD4U Stuttgart MVP v4 · Private demo</footer>
+
+<script>
+const PLACES = [{"name": "Veganerie Stuttgart", "type": "restaurant", "lat": 48.7752, "lon": 9.1809, "budget": "€€", "diet": ["Vegan", "Vegetarian"], "allergySupport": ["Gluten-free", "Dairy-free", "Nut-free"], "tags": ["Plant-based", "Bowls"], "busyProfile": {"morning": 0.2, "lunch": 0.6, "evening": 0.85, "night": 0.4}, "events": {"days": [5], "label": "Live music"}, "id": "p1"}, {"name": "Körle & Adam", "type": "restaurant", "lat": 48.7759, "lon": 9.1711, "budget": "€€€", "diet": ["Vegetarian", "Pescatarian"], "allergySupport": ["Gluten-free"], "tags": ["Modern", "Seasonal"], "busyProfile": {"morning": 0.1, "lunch": 0.55, "evening": 0.9, "night": 0.5}, "events": {"days": [4], "label": "Wine tasting"}, "id": "p2"}, {"name": "Tatti Café", "type": "cafe", "lat": 48.7742, "lon": 9.182, "budget": "€", "diet": ["Vegetarian", "Vegan"], "allergySupport": ["Dairy-free"], "tags": ["Coffee", "Cake"], "busyProfile": {"morning": 0.85, "lunch": 0.55, "evening": 0.25, "night": 0.05}, "events": {"days": [6], "label": "Acoustic set"}, "id": "p3"}, {"name": "Café Bohnenviertel", "type": "cafe", "lat": 48.7713, "lon": 9.1772, "budget": "€", "diet": ["Vegetarian"], "allergySupport": ["Gluten-free"], "tags": ["Cozy", "Brunch"], "busyProfile": {"morning": 0.9, "lunch": 0.65, "evening": 0.2, "night": 0.05}, "events": {"days": [], "label": ""}, "id": "p4"}, {"name": "Carls Brauhaus", "type": "restaurant", "lat": 48.7783, "lon": 9.1792, "budget": "€€", "diet": ["Pescatarian", "Vegetarian"], "allergySupport": [], "tags": ["German", "Biergarten"], "busyProfile": {"morning": 0.2, "lunch": 0.7, "evening": 0.85, "night": 0.6}, "events": {"days": [5, 6], "label": "Live band"}, "id": "p5"}, {"name": "Super Jami", "type": "restaurant", "lat": 48.7749, "lon": 9.1856, "budget": "€€", "diet": ["Pescatarian", "Vegetarian"], "allergySupport": ["Nut-free"], "tags": ["Asian", "Noodles"], "busyProfile": {"morning": 0.1, "lunch": 0.75, "evening": 0.8, "night": 0.4}, "events": {"days": [5], "label": "DJ night"}, "id": "p6"}, {"name": "Netzer", "type": "restaurant", "lat": 48.7724, "lon": 9.1828, "budget": "€€€", "diet": ["Vegetarian"], "allergySupport": ["Gluten-free", "Dairy-free"], "tags": ["Fine dining", "Wine"], "busyProfile": {"morning": 0.05, "lunch": 0.55, "evening": 0.92, "night": 0.55}, "events": {"days": [], "label": ""}, "id": "p7"}, {"name": "Sky Beach Stuttgart", "type": "bar", "lat": 48.7798, "lon": 9.1738, "budget": "€€€", "diet": ["Vegan", "Vegetarian", "Pescatarian"], "allergySupport": [], "tags": ["Rooftop", "Cocktails"], "busyProfile": {"morning": 0.0, "lunch": 0.25, "evening": 0.75, "night": 0.95}, "events": {"days": [5, 6], "label": "Sunset DJ"}, "id": "p8"}, {"name": "Biddy Early’s Irish Pub", "type": "bar", "lat": 48.7758, "lon": 9.1734, "budget": "€€", "diet": ["Vegetarian", "Pescatarian"], "allergySupport": [], "tags": ["Pub", "Sports"], "busyProfile": {"morning": 0.0, "lunch": 0.2, "evening": 0.7, "night": 0.9}, "events": {"days": [2], "label": "Live session"}, "id": "p9"}, {"name": "Vegi Stuttgart Bistro", "type": "restaurant", "lat": 48.7769, "lon": 9.1766, "budget": "€", "diet": ["Vegan", "Vegetarian"], "allergySupport": ["Gluten-free", "Nut-free", "Dairy-free"], "tags": ["Quick lunch", "Healthy"], "busyProfile": {"morning": 0.15, "lunch": 0.85, "evening": 0.5, "night": 0.15}, "events": {"days": [], "label": ""}, "id": "p10"}, {"name": "Café Weiß", "type": "cafe", "lat": 48.7774, "lon": 9.1836, "budget": "€€", "diet": ["Vegetarian", "Vegan"], "allergySupport": ["Dairy-free"], "tags": ["Desserts", "Coffee"], "busyProfile": {"morning": 0.8, "lunch": 0.55, "evening": 0.25, "night": 0.05}, "events": {"days": [6], "label": "Poetry night"}, "id": "p11"}, {"name": "Hans im Glück (Stuttgart)", "type": "restaurant", "lat": 48.7762, "lon": 9.1782, "budget": "€€", "diet": ["Vegan", "Vegetarian", "Pescatarian"], "allergySupport": ["Gluten-free"], "tags": ["Burgers", "Modern"], "busyProfile": {"morning": 0.05, "lunch": 0.6, "evening": 0.9, "night": 0.65}, "events": {"days": [], "label": ""}, "id": "p12"}, {"name": "Takumi Ramen Stuttgart", "type": "restaurant", "lat": 48.7756, "lon": 9.1817, "budget": "€€", "diet": ["Pescatarian", "Vegetarian"], "allergySupport": ["Nut-free"], "tags": ["Ramen", "Japanese"], "busyProfile": {"morning": 0.05, "lunch": 0.75, "evening": 0.88, "night": 0.55}, "events": {"days": [4], "label": "Ramen special"}, "id": "p13"}, {"name": "Kicho", "type": "restaurant", "lat": 48.7767, "lon": 9.18, "budget": "€€€", "diet": ["Pescatarian"], "allergySupport": ["Gluten-free"], "tags": ["Sushi", "Japanese"], "busyProfile": {"morning": 0.02, "lunch": 0.45, "evening": 0.9, "night": 0.55}, "events": {"days": [5], "label": "Sushi night"}, "id": "p14"}, {"name": "L.A. Signorina", "type": "cafe", "lat": 48.775, "lon": 9.1769, "budget": "€€", "diet": ["Vegetarian"], "allergySupport": ["Dairy-free"], "tags": ["Gelato", "Coffee"], "busyProfile": {"morning": 0.55, "lunch": 0.6, "evening": 0.35, "night": 0.05}, "events": {"days": [], "label": ""}, "id": "p15"}, {"name": "Café Le Théâtre", "type": "cafe", "lat": 48.776, "lon": 9.177, "budget": "€€", "diet": ["Vegetarian"], "allergySupport": ["Gluten-free"], "tags": ["Patisserie", "Tea"], "busyProfile": {"morning": 0.75, "lunch": 0.6, "evening": 0.25, "night": 0.05}, "events": {"days": [6], "label": "Tea tasting"}, "id": "p16"}, {"name": "Paul & George", "type": "restaurant", "lat": 48.7768, "lon": 9.176, "budget": "€€€", "diet": ["Vegetarian", "Pescatarian"], "allergySupport": ["Gluten-free"], "tags": ["Steakhouse", "Modern"], "busyProfile": {"morning": 0.05, "lunch": 0.5, "evening": 0.9, "night": 0.6}, "events": {"days": [5], "label": "Live jazz"}, "id": "p17"}, {"name": "Restaurant Zum Ackerbürger", "type": "restaurant", "lat": 48.7769, "lon": 9.181, "budget": "€€", "diet": ["Pescatarian", "Vegetarian"], "allergySupport": [], "tags": ["Swabian", "Classic"], "busyProfile": {"morning": 0.1, "lunch": 0.7, "evening": 0.85, "night": 0.55}, "events": {"days": [], "label": ""}, "id": "p18"}, {"name": "Mókuska Caffè", "type": "cafe", "lat": 48.7779, "lon": 9.1808, "budget": "€", "diet": ["Vegetarian", "Vegan"], "allergySupport": ["Dairy-free"], "tags": ["Specialty coffee", "Pastry"], "busyProfile": {"morning": 0.88, "lunch": 0.55, "evening": 0.2, "night": 0.05}, "events": {"days": [6], "label": "Latte art jam"}, "id": "p19"}, {"name": "Schwarz Weiß Bar", "type": "bar", "lat": 48.7777, "lon": 9.1759, "budget": "€€€", "diet": ["Vegan", "Vegetarian", "Pescatarian"], "allergySupport": [], "tags": ["Cocktails", "Lounge"], "busyProfile": {"morning": 0.0, "lunch": 0.15, "evening": 0.65, "night": 0.92}, "events": {"days": [5], "label": "Cocktail night"}, "id": "p20"}, {"name": "Café Misch Misch", "type": "cafe", "lat": 48.7748, "lon": 9.1798, "budget": "€", "diet": ["Vegetarian", "Vegan"], "allergySupport": ["Dairy-free", "Nut-free"], "tags": ["Brunch", "Vibes"], "busyProfile": {"morning": 0.82, "lunch": 0.72, "evening": 0.25, "night": 0.05}, "events": {"days": [6], "label": "Brunch special"}, "id": "p21"}, {"name": "Enchilada Stuttgart", "type": "restaurant", "lat": 48.7773, "lon": 9.1806, "budget": "€€", "diet": ["Vegetarian", "Pescatarian"], "allergySupport": ["Gluten-free"], "tags": ["Mexican", "Cocktails"], "busyProfile": {"morning": 0.05, "lunch": 0.55, "evening": 0.86, "night": 0.7}, "events": {"days": [5], "label": "Fiesta night"}, "id": "p22"}, {"name": "Cube Restaurant", "type": "restaurant", "lat": 48.7759, "lon": 9.1819, "budget": "€€€", "diet": ["Vegetarian", "Pescatarian"], "allergySupport": ["Gluten-free"], "tags": ["View", "Fine dining"], "busyProfile": {"morning": 0.02, "lunch": 0.35, "evening": 0.8, "night": 0.5}, "events": {"days": [4], "label": "Chef’s table"}, "id": "p23"}, {"name": "Mata Hari", "type": "bar", "lat": 48.7765, "lon": 9.179, "budget": "€€", "diet": ["Vegan", "Vegetarian", "Pescatarian"], "allergySupport": [], "tags": ["Bar", "Nightlife"], "busyProfile": {"morning": 0.0, "lunch": 0.1, "evening": 0.6, "night": 0.9}, "events": {"days": [6], "label": "Dance night"}, "id": "p24"}, {"name": "Weltcafé Stuttgart", "type": "cafe", "lat": 48.7786, "lon": 9.1824, "budget": "€", "diet": ["Vegetarian", "Vegan"], "allergySupport": ["Gluten-free"], "tags": ["Cozy", "Global"], "busyProfile": {"morning": 0.8, "lunch": 0.6, "evening": 0.25, "night": 0.05}, "events": {"days": [6], "label": "Board games"}, "id": "p25"}, {"name": "Gasthaus Bären", "type": "restaurant", "lat": 48.781, "lon": 9.185, "budget": "€€", "diet": ["Pescatarian", "Vegetarian"], "allergySupport": [], "tags": ["Swabian", "Hearty"], "busyProfile": {"morning": 0.1, "lunch": 0.75, "evening": 0.82, "night": 0.5}, "events": {"days": [2], "label": "Karaoke"}, "id": "p26"}, {"name": "Café Réveille", "type": "cafe", "lat": 48.7739, "lon": 9.1868, "budget": "€€", "diet": ["Vegetarian"], "allergySupport": ["Dairy-free"], "tags": ["Coffee", "Croissant"], "busyProfile": {"morning": 0.86, "lunch": 0.55, "evening": 0.22, "night": 0.05}, "events": {"days": [6], "label": "Open mic"}, "id": "p27"}, {"name": "Bella Pasta", "type": "cafe", "lat": 48.793715, "lon": 9.176589, "budget": "€", "diet": ["Vegetarian", "Pescatarian"], "allergySupport": ["Gluten-free", "Dairy-free"], "tags": ["Brunch", "Pastry"], "busyProfile": {"morning": 0.8632460809445368, "lunch": 0.6655526501028963, "evening": 0.20435170893370588, "night": 0.0}, "events": {"days": [], "label": ""}, "id": "p28"}, {"name": "Green Spoon", "type": "restaurant", "lat": 48.759429, "lon": 9.178371, "budget": "€€€", "diet": ["Vegetarian", "Pescatarian"], "allergySupport": ["Gluten-free"], "tags": ["Healthy", "Street food"], "busyProfile": {"morning": 0.15163343079312092, "lunch": 0.7123364717787998, "evening": 0.8634688759441248, "night": 0.6262008168948673}, "events": {"days": [2], "label": "Wine tasting"}, "id": "p29"}, {"name": "Stuttgart Sushi House", "type": "restaurant", "lat": 48.777427, "lon": 9.187155, "budget": "€€€", "diet": ["Vegan", "Vegetarian"], "allergySupport": [], "tags": ["Street food", "Healthy"], "busyProfile": {"morning": 0.10222615502818945, "lunch": 0.679583606836117, "evening": 0.8876391145135293, "night": 0.48004623599573176}, "events": {"days": [3], "label": "Board games"}, "id": "p30"}, {"name": "La Piazza", "type": "bar", "lat": 48.772904, "lon": 9.171749, "budget": "€€€", "diet": ["Vegan", "Vegetarian", "Pescatarian"], "allergySupport": ["Dairy-free"], "tags": ["Nightlife", "Rooftop"], "busyProfile": {"morning": 0.0471007170435986, "lunch": 0.1518391093967314, "evening": 0.5590554417155444, "night": 0.9319077936413874}, "events": {"days": [], "label": ""}, "id": "p31"}, {"name": "K-Pop Kitchen", "type": "cafe", "lat": 48.784978, "lon": 9.170176, "budget": "€", "diet": ["Vegetarian", "Pescatarian"], "allergySupport": ["Gluten-free", "Dairy-free"], "tags": ["Tea", "Brunch"], "busyProfile": {"morning": 0.8911425487304399, "lunch": 0.5443175255456807, "evening": 0.2482340960761289, "night": 0.0}, "events": {"days": [], "label": ""}, "id": "p32"}, {"name": "Bosphorus Grill", "type": "bar", "lat": 48.778721, "lon": 9.205429, "budget": "€€", "diet": ["Vegetarian"], "allergySupport": ["Gluten-free", "Nut-free", "Dairy-free"], "tags": ["Craft beer", "Nightlife"], "busyProfile": {"morning": 0.0, "lunch": 0.16750271613145506, "evening": 0.5310020719050976, "night": 0.8549753593739047}, "events": {"days": [0], "label": "Board games"}, "id": "p33"}, {"name": "Mediterraneo", "type": "bar", "lat": 48.768184, "lon": 9.187577, "budget": "€€€", "diet": ["Vegan", "Vegetarian", "Pescatarian"], "allergySupport": ["Dairy-free"], "tags": ["Live music", "Craft beer"], "busyProfile": {"morning": 0.0, "lunch": 0.19050377066337498, "evening": 0.5768742575264554, "night": 0.9377471269572923}, "events": {"days": [], "label": ""}, "id": "p34"}, {"name": "Ramen Corner", "type": "restaurant", "lat": 48.786529, "lon": 9.16066, "budget": "€", "diet": ["Vegan", "Vegetarian", "Pescatarian"], "allergySupport": ["Nut-free"], "tags": ["Cozy", "Asian"], "busyProfile": {"morning": 0.026618605195507287, "lunch": 0.6842630810134886, "evening": 0.8444542609255121, "night": 0.4919081828824042}, "events": {"days": [], "label": ""}, "id": "p35"}, {"name": "Curry & Co", "type": "bar", "lat": 48.766937, "lon": 9.177818, "budget": "€€", "diet": ["Vegan", "Vegetarian", "Pescatarian"], "allergySupport": ["Gluten-free"], "tags": ["Lounge", "Cocktails"], "busyProfile": {"morning": 0.0, "lunch": 0.07711309869112572, "evening": 0.5573337733889377, "night": 0.9175940368546172}, "events": {"days": [], "label": ""}, "id": "p36"}, {"name": "Falafel Friends", "type": "cafe", "lat": 48.767077, "lon": 9.161641, "budget": "€€€", "diet": ["Vegetarian"], "allergySupport": ["Gluten-free", "Dairy-free"], "tags": ["Desserts", "Brunch"], "busyProfile": {"morning": 0.8804789851417565, "lunch": 0.6024786292913246, "evening": 0.2688148399054604, "night": 0.07819201319192022}, "events": {"days": [3, 6], "label": "Wine tasting"}, "id": "p37"}, {"name": "The Cozy Cup", "type": "restaurant", "lat": 48.775061, "lon": 9.176927, "budget": "€", "diet": ["Vegetarian", "Pescatarian"], "allergySupport": ["Gluten-free"], "tags": ["Cozy", "Mexican"], "busyProfile": {"morning": 0.017588528800074638, "lunch": 0.7161163616807169, "evening": 0.8163807356360355, "night": 0.5606853773012935}, "events": {"days": [], "label": ""}, "id": "p38"}, {"name": "Rooftop Garden Bar", "type": "cafe", "lat": 48.780349, "lon": 9.157119, "budget": "€", "diet": ["Pescatarian", "Vegetarian"], "allergySupport": ["Nut-free"], "tags": ["Pastry", "Desserts"], "busyProfile": {"morning": 0.8103612410491323, "lunch": 0.5755823273685923, "evening": 0.22826615032452519, "night": 0.0}, "events": {"days": [], "label": ""}, "id": "p39"}, {"name": "Urban Taproom", "type": "cafe", "lat": 48.775016, "lon": 9.171611, "budget": "€", "diet": ["Vegetarian", "Pescatarian"], "allergySupport": ["Gluten-free", "Nut-free", "Dairy-free"], "tags": ["Desserts", "Bakery"], "busyProfile": {"morning": 0.8123611026747488, "lunch": 0.6526168604994497, "evening": 0.19583017768422906, "night": 0.0}, "events": {"days": [], "label": ""}, "id": "p40"}, {"name": "Old Town Bistro", "type": "bar", "lat": 48.77027, "lon": 9.194304, "budget": "€", "diet": ["Pescatarian", "Vegetarian"], "allergySupport": ["Dairy-free"], "tags": ["Rooftop", "Craft beer"], "busyProfile": {"morning": 0.055271615101236335, "lunch": 0.12294349714124177, "evening": 0.6653213669860863, "night": 0.8969113871716713}, "events": {"days": [1, 5], "label": "Open mic"}, "id": "p41"}, {"name": "Market Hall Café", "type": "restaurant", "lat": 48.788043, "lon": 9.202, "budget": "€€€", "diet": ["Vegan", "Vegetarian"], "allergySupport": ["Gluten-free"], "tags": ["Family", "Cozy"], "busyProfile": {"morning": 0.05689000693679331, "lunch": 0.6246368241186184, "evening": 0.8044699320675304, "night": 0.5147069662478448}, "events": {"days": [3, 5], "label": "Karaoke"}, "id": "p42"}, {"name": "Sunset Lounge", "type": "cafe", "lat": 48.759022, "lon": 9.159029, "budget": "€€", "diet": ["Vegan", "Vegetarian"], "allergySupport": ["Dairy-free"], "tags": ["Cozy", "Bakery"], "busyProfile": {"morning": 0.8698506235900509, "lunch": 0.6640493340614583, "evening": 0.30446968436468635, "night": 0.04671574820184611}, "events": {"days": [], "label": ""}, "id": "p43"}, {"name": "Vita Vegan Deli", "type": "bar", "lat": 48.759191, "lon": 9.192535, "budget": "€€", "diet": ["Vegan", "Vegetarian"], "allergySupport": ["Nut-free"], "tags": ["Lounge", "Pub"], "busyProfile": {"morning": 0.046261668963244226, "lunch": 0.09320275197833758, "evening": 0.6481317710234705, "night": 0.9954651662371453}, "events": {"days": [], "label": ""}, "id": "p44"}, {"name": "Brunch & Bloom", "type": "cafe", "lat": 48.785534, "lon": 9.157995, "budget": "€", "diet": ["Vegan", "Vegetarian"], "allergySupport": ["Gluten-free"], "tags": ["Coffee", "Brunch"], "busyProfile": {"morning": 0.8645299683867121, "lunch": 0.5944566211777949, "evening": 0.27493731039306435, "night": 0.06785173395456133}, "events": {"days": [], "label": ""}, "id": "p45"}, {"name": "Spice Route", "type": "cafe", "lat": 48.782091, "lon": 9.173924, "budget": "€€€", "diet": ["Pescatarian", "Vegetarian"], "allergySupport": ["Gluten-free"], "tags": ["Coffee", "Bakery"], "busyProfile": {"morning": 0.8978971218715789, "lunch": 0.6362192090149815, "evening": 0.18644352856466895, "night": 0.08991939655974485}, "events": {"days": [6], "label": "Jazz night"}, "id": "p46"}, {"name": "Little Athens", "type": "restaurant", "lat": 48.75692, "lon": 9.165667, "budget": "€€€", "diet": ["Vegan", "Vegetarian"], "allergySupport": ["Gluten-free", "Dairy-free"], "tags": ["Balkan", "Greek"], "busyProfile": {"morning": 0.08709644248367852, "lunch": 0.753471199430315, "evening": 0.809744723927995, "night": 0.5883875278875638}, "events": {"days": [], "label": ""}, "id": "p47"}, {"name": "Balkan Bites", "type": "bar", "lat": 48.779134, "lon": 9.207158, "budget": "€€", "diet": ["Pescatarian", "Vegetarian"], "allergySupport": ["Gluten-free"], "tags": ["Lounge", "Nightlife"], "busyProfile": {"morning": 0.0016875219568072142, "lunch": 0.17964889578834164, "evening": 0.6442409851349686, "night": 0.9373687422322422}, "events": {"days": [], "label": ""}, "id": "p48"}, {"name": "Asia Street Food", "type": "restaurant", "lat": 48.762694, "lon": 9.18131, "budget": "€€€", "diet": ["Vegetarian", "Pescatarian"], "allergySupport": ["Gluten-free", "Dairy-free"], "tags": ["Italian", "Balkan"], "busyProfile": {"morning": 0.10917301835816945, "lunch": 0.7049162167971633, "evening": 0.8771979222110182, "night": 0.5942384160829896}, "events": {"days": [], "label": ""}, "id": "p49"}, {"name": "Brew & Bite", "type": "restaurant", "lat": 48.76574, "lon": 9.169515, "budget": "€", "diet": ["Pescatarian", "Vegetarian"], "allergySupport": ["Nut-free"], "tags": ["Family", "Italian"], "busyProfile": {"morning": 0.12159890281440267, "lunch": 0.7659980858127698, "evening": 0.8709197429723903, "night": 0.5680044614951137}, "events": {"days": [], "label": ""}, "id": "p50"}, {"name": "Wine & Vibes", "type": "bar", "lat": 48.763776, "lon": 9.169531, "budget": "€€€", "diet": ["Pescatarian", "Vegetarian"], "allergySupport": ["Nut-free"], "tags": ["Pub", "Craft beer"], "busyProfile": {"morning": 0.0037135444599812883, "lunch": 0.1801562630440957, "evening": 0.6684494879956153, "night": 0.987645474147217}, "events": {"days": [], "label": ""}, "id": "p51"}, {"name": "Burger Atelier", "type": "restaurant", "lat": 48.7894, "lon": 9.161128, "budget": "€", "diet": ["Vegan", "Vegetarian", "Pescatarian"], "allergySupport": ["Nut-free"], "tags": ["Balkan", "Asian"], "busyProfile": {"morning": 0.10738487153129428, "lunch": 0.6885341883577355, "evening": 0.8340303679340746, "night": 0.5184448120402527}, "events": {"days": [5], "label": "Board games"}, "id": "p52"}, {"name": "Pho Saigon", "type": "bar", "lat": 48.770447, "lon": 9.168086, "budget": "€", "diet": ["Vegan", "Vegetarian", "Pescatarian"], "allergySupport": ["Gluten-free"], "tags": ["Rooftop", "Pub"], "busyProfile": {"morning": 0.06158926068217847, "lunch": 0.06604722737058573, "evening": 0.6268532750993308, "night": 0.8757939471739127}, "events": {"days": [], "label": ""}, "id": "p53"}, {"name": "Tapas Time", "type": "bar", "lat": 48.771952, "lon": 9.178177, "budget": "€€", "diet": ["Vegetarian"], "allergySupport": [], "tags": ["Craft beer", "Cocktails"], "busyProfile": {"morning": 0.0, "lunch": 0.11338732295090924, "evening": 0.6325042200304055, "night": 0.9014951292651867}, "events": {"days": [], "label": ""}, "id": "p54"}, {"name": "Gelato Studio", "type": "cafe", "lat": 48.77629, "lon": 9.156757, "budget": "€", "diet": ["Vegetarian", "Pescatarian"], "allergySupport": [], "tags": ["Specialty coffee", "Pastry"], "busyProfile": {"morning": 0.7763341103862508, "lunch": 0.6446395888108627, "evening": 0.21327137560340945, "night": 0.0}, "events": {"days": [], "label": ""}, "id": "p55"}, {"name": "Tea & Talk", "type": "bar", "lat": 48.788559, "lon": 9.168417, "budget": "€", "diet": ["Pescatarian", "Vegetarian"], "allergySupport": ["Gluten-free", "Dairy-free"], "tags": ["Wine bar", "Craft beer"], "busyProfile": {"morning": 0.0, "lunch": 0.08464996821585476, "evening": 0.6479340084650582, "night": 0.8693350451294387}, "events": {"days": [], "label": ""}, "id": "p56"}, {"name": "Midnight Cocktail Lab", "type": "cafe", "lat": 48.793334, "lon": 9.190966, "budget": "€€", "diet": ["Vegetarian", "Pescatarian"], "allergySupport": ["Gluten-free", "Dairy-free"], "tags": ["Cozy", "Coffee"], "busyProfile": {"morning": 0.812312159374684, "lunch": 0.5394684093639535, "evening": 0.17184741299051257, "night": 0.12908894247181907}, "events": {"days": [], "label": ""}, "id": "p57"}, {"name": "Kebab House", "type": "cafe", "lat": 48.780668, "lon": 9.155492, "budget": "€€€", "diet": ["Vegan", "Vegetarian"], "allergySupport": [], "tags": ["Pastry", "Bakery"], "busyProfile": {"morning": 0.7780607547535252, "lunch": 0.55228291980296, "evening": 0.2199187846525563, "night": 0.018800863660676286}, "events": {"days": [], "label": ""}, "id": "p58"}, {"name": "Pinsa Roma", "type": "cafe", "lat": 48.773627, "lon": 9.193229, "budget": "€€", "diet": ["Vegetarian"], "allergySupport": [], "tags": ["Specialty coffee", "Coffee"], "busyProfile": {"morning": 0.7724553787928031, "lunch": 0.6372928613491702, "evening": 0.25816786048180057, "night": 0.0003130394390045421}, "events": {"days": [], "label": ""}, "id": "p59"}];
+const CENTER = {lat:48.7758, lon:9.1829};
+document.getElementById("dbSize").textContent = PLACES.length;
+
+const DIET_OPTIONS = ["Vegan","Vegetarian","Pescatarian","Gluten-free","Dairy-free","Halal","Kosher","Keto","Low-sugar","Other"];
+const ALLERGY_OPTIONS = ["Gluten","Nuts","Dairy","Eggs","Soy","Shellfish","Sesame","Other"];
+
+let map, markersLayer;
+
+const qs = (id)=>document.getElementById(id);
+function todayISO(){const d=new Date();const z=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`;} 
+function dayOfWeekFromISO(iso){return new Date(iso+"T00:00:00").getDay();}
+function timeBucket(hhmm){const [h,m]=hhmm.split(":").map(Number);const t=h+(m||0)/60;if(t<11)return"morning";if(t<16)return"lunch";if(t<22)return"evening";return"night";}
+function busyLabel(score){if(score>=0.78)return{label:"Likely busy",cls:"busy"};if(score>=0.5)return{label:"Moderate",cls:"ok"};return{label:"Usually quiet",cls:"ok"};}
+function matchesBudget(placeBudget,wantBudget){if(!wantBudget)return true;const rank={"€":1,"€€":2,"€€€":3};return rank[placeBudget] <= rank[wantBudget];}
+function normalizeText(s){return (s||"").toLowerCase().trim();}
+function distToCenter(p){const dy=p.lat-CENTER.lat;const dx=(p.lon-CENTER.lon)*Math.cos(CENTER.lat*Math.PI/180);return Math.sqrt(dx*dx+dy*dy);}
+function budgetRank(b){return ({"€":1,"€€":2,"€€€":3}[b]||2);}
+
+function getProfile(){try{return JSON.parse(localStorage.getItem("food4u_profile_v4")||"{}");}catch(e){return {};}}
+function setProfile(p){localStorage.setItem("food4u_profile_v4", JSON.stringify(p));}
+function getSaved(){try{return JSON.parse(localStorage.getItem("food4u_saved_v4")||"[]");}catch(e){return [];}}
+function setSaved(arr){localStorage.setItem("food4u_saved_v4", JSON.stringify(arr));}
+function getReviews(){try{return JSON.parse(localStorage.getItem("food4u_reviews_v4")||"[]");}catch(e){return [];}}
+function setReviews(arr){localStorage.setItem("food4u_reviews_v4", JSON.stringify(arr));}
+
+function pillGroup(containerId, options, onToggle){const el=qs(containerId);el.innerHTML="";options.forEach(opt=>{const p=document.createElement("div");p.className="pill";p.textContent=opt;p.dataset.value=opt;p.onclick=()=>onToggle(opt,p);el.appendChild(p);});}
+function setPillsActive(containerId, values){const set=new Set(values||[]);[...qs(containerId).children].forEach(ch=>ch.classList.toggle("active", set.has(ch.dataset.value)));}
+function readActivePills(containerId){return [...qs(containerId).children].filter(ch=>ch.classList.contains("active")).map(ch=>ch.dataset.value);}
+function togglePill(containerId, value){[...qs(containerId).children].forEach(ch=>{if(ch.dataset.value===value) ch.classList.toggle("active");});}
+
+function initProfileUI(){pillGroup("dietPills", DIET_OPTIONS, opt=>togglePill("dietPills", opt));pillGroup("allergyPills", ALLERGY_OPTIONS, opt=>togglePill("allergyPills", opt));loadProfileToUI();}
+function saveProfile(){const profile={name:qs("pName").value.trim(),budget:qs("pBudget").value,diets:readActivePills("dietPills"),allergies:readActivePills("allergyPills"),likes:qs("pLikes").value.trim(),dislikes:qs("pDislikes").value.trim()};setProfile(profile);applyProfileToExplore(true);runExplore(false);alert("Saved! Explore updated.");}
+function loadProfileToUI(){const p=getProfile();qs("pName").value=p.name||"";qs("pBudget").value=p.budget||"";qs("pLikes").value=p.likes||"";qs("pDislikes").value=p.dislikes||"";setPillsActive("dietPills", p.diets||[]);setPillsActive("allergyPills", p.allergies||[]);}
+function clearProfile(){localStorage.removeItem("food4u_profile_v4");loadProfileToUI();alert("Profile reset.");}
+
+function initExploreUI(){pillGroup("xDietPills", DIET_OPTIONS, opt=>togglePill("xDietPills", opt));pillGroup("xAllergyPills", ALLERGY_OPTIONS, opt=>togglePill("xAllergyPills", opt));qs("xDate").value=todayISO();applyProfileToExplore(true);initMap();wireLiveSearch();runExplore(false);}
+function wireLiveSearch(){["xSearch","xSort","xType","xBudget","xTime","xDate","xEvents"].forEach(id=>{qs(id).addEventListener("change", ()=>runExplore(false));});
+  qs("xSearch").addEventListener("input", ()=>runExplore(false));
+}
+function applyProfileToExplore(silent=false){const p=getProfile();qs("xBudget").value=p.budget||"";setPillsActive("xDietPills", p.diets||[]);setPillsActive("xAllergyPills", p.allergies||[]);if(!silent) alert("Applied profile to Explore.");}
+function resetExplore(){qs("xType").value="";qs("xBudget").value="";qs("xSearch").value="";qs("xSort").value="match";setPillsActive("xDietPills", []);setPillsActive("xAllergyPills", []);qs("xEvents").checked=false;runExplore(false);}
+
+function placeMatchesDiet(place, wantedDiets){const wants=(wantedDiets||[]).filter(Boolean);if(!wants.length)return true;
+  const primary=wants.filter(x=>["Vegan","Vegetarian","Pescatarian"].includes(x));
+  for(const d of primary) if(!place.diet.includes(d)) return false;
+  const special=wants.filter(x=>["Gluten-free","Dairy-free"].includes(x));
+  for(const s of special) if(!place.allergySupport.includes(s)) return false;
+  return true;
+}
+function placeMatchesAllergies(place, allergies){const a=(allergies||[]).filter(Boolean);if(!a.length)return true;
+  const mapping={"Gluten":"Gluten-free","Nuts":"Nut-free","Dairy":"Dairy-free"};
+  for(const al of a){ if(mapping[al] && !place.allergySupport.includes(mapping[al])) return false; }
+  return true;
+}
+function placeHasEventOnDate(place, isoDate){return place.events && place.events.days && place.events.label && place.events.days.includes(dayOfWeekFromISO(isoDate));}
+function scorePlace(place, isoDate, hhmm){const bucket=timeBucket(hhmm);const busy=place.busyProfile[bucket] ?? 0.5;let score=1.0-busy;
+  if(placeHasEventOnDate(place, isoDate)) score+=0.2;
+  const prof=getProfile();const likes=normalizeText(prof.likes);const dislikes=normalizeText(prof.dislikes);const hay=normalizeText(place.tags.join(" ")+" "+place.name);
+  if(likes) likes.split(",").map(s=>s.trim()).filter(Boolean).forEach(k=>{if(k && hay.includes(k)) score+=0.12;});
+  if(dislikes) dislikes.split(",").map(s=>s.trim()).filter(Boolean).forEach(k=>{if(k && hay.includes(k)) score-=0.18;});
+  return score;
+}
+function reservationHint(placeType, busyScore, hhmm){const bucket=timeBucket(hhmm);
+  if(busyScore>=0.78) return "Reservation recommended";
+  if(bucket==="evening" && (placeType==="restaurant"||placeType==="bar") && busyScore>=0.6) return "Reservation recommended";
+  return "Walk-ins usually fine";
+}
+function typeLabel(t){return t==="cafe"?"Café":(t==="bar"?"Bar":"Restaurant");}
+
+function runExplore(){
+  const isoDate=qs("xDate").value || todayISO();
+  const hhmm=qs("xTime").value || "19:00";
+  const type=qs("xType").value;
+  const budget=qs("xBudget").value;
+  const diets=readActivePills("xDietPills");
+  const allergies=readActivePills("xAllergyPills");
+  const onlyEvents=qs("xEvents").checked;
+  const q = normalizeText(qs("xSearch").value);
+  const sort = qs("xSort").value;
+
+  let filtered=PLACES.filter(p=>{
+    if(type && p.type!==type) return false;
+    if(!matchesBudget(p.budget, budget)) return false;
+    if(!placeMatchesDiet(p, diets)) return false;
+    if(!placeMatchesAllergies(p, allergies)) return false;
+    if(onlyEvents && !placeHasEventOnDate(p, isoDate)) return false;
+    if(q){ const hay = normalizeText(p.name + " " + p.tags.join(" ")); if(!hay.includes(q)) return false; }
+    return true;
+  }).map(p=>{
+    const bucket=timeBucket(hhmm);
+    const busy=p.busyProfile[bucket] ?? 0.5;
+    const eventToday=placeHasEventOnDate(p, isoDate);
+    const score=scorePlace(p, isoDate, hhmm);
+    const resHint=reservationHint(p.type, busy, hhmm);
+    const dist=distToCenter(p);
+    return {...p,_busy:busy,_eventToday:eventToday,_score:score,_resHint:resHint,_dist:dist};
+  });
+
+  // sorting
+  if(sort==="match") filtered.sort((a,b)=>b._score-a._score);
+  else if(sort==="busy") filtered.sort((a,b)=>a._busy-b._busy);
+  else if(sort==="cheap") filtered.sort((a,b)=>budgetRank(a.budget)-budgetRank(b.budget));
+  else if(sort==="events") filtered.sort((a,b)=>(b._eventToday - a._eventToday) || (b._score-a._score));
+  else if(sort==="close") filtered.sort((a,b)=>a._dist-b._dist);
+
+  renderResults(filtered, isoDate, hhmm);
+}
+
+function renderResults(list, isoDate, hhmm){
+  qs("resultsCount").textContent = `${list.length} place(s)`;
+  const ul=qs("resultsList"); ul.innerHTML="";
+  setMarkers(list, isoDate, hhmm);
+
+  const savedSet=new Set(getSaved().map(x=>x.id));
+  if(!list.length){ ul.innerHTML = `<div class="small">No matches. Try loosening filters.</div>`; return; }
+
+  list.slice(0,60).forEach(p=>{
+    const bucket=timeBucket(hhmm);
+    const busyInfo=busyLabel(p._busy);
+    const eventBadge=p._eventToday?`<span class="badge event">${p.events.label}</span>`:"";
+    const busyBadge=`<span class="badge ${busyInfo.cls}">${busyInfo.label} (${bucket})</span>`;
+    const resBadge = p._resHint.includes("recommended") ? `<span class="badge busy">${p._resHint}</span>` : `<span class="badge ok">${p._resHint}</span>`;
+    const isSaved = savedSet.has(p.id);
+    const saveText = isSaved ? "Saved ✓" : "Save";
+
+    const card=document.createElement("div");
+    card.className="restaurant";
+    card.innerHTML = `
+      <div style="font-weight:900;">${p.name}</div>
+      <div class="small" style="margin-top:4px;">
+        <span class="badge">${typeLabel(p.type)}</span>
+        <span class="badge">${p.budget}</span>
+        ${eventBadge}
+        ${busyBadge}
+        ${resBadge}
+      </div>
+      <div class="small" style="margin-top:6px;">Tags: ${p.tags.join(", ")}</div>
+      <div class="row" style="margin-top:10px;">
+        <button class="btn secondary" onclick="focusPlace('${p.id}')">View on map</button>
+        <button class="btn secondary" onclick="openGMaps(${p.lat},${p.lon})">Open in Maps</button>
+        <button class="btn ${isSaved ? "primary" : "ghost"}" onclick="toggleSave('${p.id}')">${saveText}</button>
+      </div>
+    `;
+    ul.appendChild(card);
+  });
+
+  renderSaved();
+}
+
+function openGMaps(lat,lon){window.open(`https://www.google.com/maps?q=${lat},${lon}`, "_blank");}
+
+// Saved
+function toggleSave(placeId){
+  const saved=getSaved();
+  const idx=saved.findIndex(x=>x.id===placeId);
+  if(idx>=0) saved.splice(idx,1);
+  else {
+    const p=PLACES.find(x=>x.id===placeId);
+    if(p) saved.unshift({id:p.id,name:p.name,type:p.type,lat:p.lat,lon:p.lon,budget:p.budget});
+  }
+  setSaved(saved);
+  renderSaved();
+  runExplore();
+}
+function renderSaved(){
+  const saved=getSaved();
+  const el=qs("savedList");
+  if(!saved.length){ el.innerHTML="<div class='small'>No saved places yet. Save some from Explore.</div>"; return; }
+  el.innerHTML="";
+  saved.forEach(s=>{
+    const div=document.createElement("div");
+    div.className="card";
+    div.innerHTML = `
+      <div style="font-weight:900;">${s.name}</div>
+      <div class="small" style="margin-top:6px;"><span class="badge">${typeLabel(s.type)}</span><span class="badge">${s.budget}</span></div>
+      <div class="row" style="margin-top:10px;">
+        <button class="btn secondary" onclick="location.href='#explore'; setTimeout(()=>focusPlace('${s.id}'), 60);">Show on map</button>
+        <button class="btn secondary" onclick="openGMaps(${s.lat},${s.lon})">Open in Maps</button>
+        <button class="btn ghost" onclick="toggleSave('${s.id}')">Remove</button>
+      </div>
+    `;
+    el.appendChild(div);
+  });
+}
+function clearSaved(){localStorage.removeItem("food4u_saved_v4");renderSaved();runExplore();}
+
+// Map
+function initMap(){ if(map) return;
+  map = L.map('map').setView([CENTER.lat, CENTER.lon], 13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'&copy; OpenStreetMap' }).addTo(map);
+  markersLayer = L.layerGroup().addTo(map);
+}
+function setMarkers(list, isoDate, hhmm){ initMap(); markersLayer.clearLayers();
+  list.slice(0,120).forEach(p=>{
+    const bucket=timeBucket(hhmm);
+    const busyInfo=busyLabel(p._busy);
+    const eventLine=p._eventToday?`<br><b>Event:</b> ${p.events.label}`:"";
+    const hint=`<br><b>${p._resHint}</b>`;
+    const popup=`<b>${p.name}</b><br>${typeLabel(p.type)} · ${p.budget}<br><b>Busy:</b> ${busyInfo.label} (${bucket})${eventLine}${hint}`;
+    L.marker([p.lat,p.lon]).bindPopup(popup).addTo(markersLayer);
+  });
+}
+function focusPlace(placeId){ const p=PLACES.find(x=>x.id===placeId); if(!p) return;
+  map.setView([p.lat,p.lon], 16);
+  markersLayer.eachLayer(layer=>{const ll=layer.getLatLng(); if(Math.abs(ll.lat-p.lat)<1e-6 && Math.abs(ll.lng-p.lon)<1e-6) layer.openPopup();});
+}
+function fitToMarkers(){ const bounds=[]; markersLayer.eachLayer(l=>bounds.push(l.getLatLng()));
+  if(bounds.length) map.fitBounds(L.latLngBounds(bounds).pad(0.2));
+}
+
+// Group (unchanged minimal)
+function getGroup(){try{return JSON.parse(localStorage.getItem("food4u_group_v4")||"{}");}catch(e){return {};}}
+function setGroup(g){localStorage.setItem("food4u_group_v4", JSON.stringify(g));}
+function initGroupUI(){pillGroup("gDietPills", DIET_OPTIONS, opt=>togglePill("gDietPills", opt));pillGroup("gAllergyPills", ALLERGY_OPTIONS, opt=>togglePill("gAllergyPills", opt));renderFriends();
+  const g=getGroup(); qs("gName").value=g.name||""; qs("gBudget").value=g.budget||""; setPillsActive("gDietPills", g.diets||[]); setPillsActive("gAllergyPills", g.allergies||[]);
+}
+function addFriend(){const n=qs("friendName").value.trim(); if(!n) return; const g=getGroup(); g.friends=g.friends||[]; g.friends.push({name:n,coming:true}); setGroup(g); qs("friendName").value=""; renderFriends();}
+function toggleFriend(i){const g=getGroup(); if(!g.friends||!g.friends[i]) return; g.friends[i].coming=!g.friends[i].coming; setGroup(g); renderFriends();}
+function renderFriends(){const g=getGroup(); const area=qs("friendsArea"); area.innerHTML="";
+  (g.friends||[]).forEach((f,i)=>{const pill=document.createElement("div"); pill.className="pill "+(f.coming?"active":""); pill.textContent=f.name+(f.coming?" ✓":""); pill.onclick=()=>toggleFriend(i); area.appendChild(pill);});
+}
+function resetGroup(){localStorage.removeItem("food4u_group_v4"); initGroupUI(); alert("Group reset.");}
+function applyGroupToExplore(){const g={name:qs("gName").value.trim(),budget:qs("gBudget").value,diets:readActivePills("gDietPills"),allergies:readActivePills("gAllergyPills"),friends:getGroup().friends||[]}; setGroup(g);
+  qs("xBudget").value=g.budget||""; setPillsActive("xDietPills", g.diets||[]); setPillsActive("xAllergyPills", g.allergies||[]);
+  location.href="#explore"; runExplore();
+}
+
+// Reviews
+function submitReview(){const item={name:qs("revName").value.trim(),email:qs("revEmail").value.trim(),type:qs("revType").value,text:qs("revText").value.trim(),at:new Date().toISOString()};
+  if(!item.text){alert("Please write feedback text."); return;}
+  const arr=getReviews(); arr.unshift(item); setReviews(arr); qs("revText").value=""; renderReviews(); alert("Submitted! (Saved locally)"); }
+function renderReviews(){const arr=getReviews(); const el=qs("reviewsList");
+  if(!arr.length){el.innerHTML="<div class='small'>No submissions yet.</div>"; return;}
+  el.innerHTML=""; arr.slice(0,10).forEach(r=>{const d=document.createElement("div"); d.className="card"; const when=new Date(r.at).toLocaleString();
+    d.innerHTML=`<div style="font-weight:900;">${r.type==="problem"?"Problem report":"Review / tip"}</div><div class="small">${r.name?("By "+r.name+" · "):""}${when}</div><div style="margin-top:8px;white-space:pre-wrap;">${escapeHtml(r.text)}</div>`;
+    el.appendChild(d);
+  });
+}
+function escapeHtml(str){return (str||"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");}
+
+// Init
+function init(){initProfileUI(); initExploreUI(); initGroupUI(); renderReviews(); renderSaved();}
+window.addEventListener("hashchange", ()=>{ if(location.hash==="#explore" && map) setTimeout(()=>map.invalidateSize(), 60); });
+init();
+</script>
+</body>
+</html>
